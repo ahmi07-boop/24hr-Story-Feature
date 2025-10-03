@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>24hr Stories Demo</title>
+<style>
+  :root{
+    --bg:#0f1724; --card:#0b1220; --accent:#ff5e5e; --muted:#9aa4b2;
+    --glass: rgba(255,255,255,0.03);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;
+    background: linear-gradient(180deg,#071020 0%, #07122a 100%);
+    color:#e6eef6; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;
+    padding:24px;
+    min-height:100vh;
+    display:flex;
+    gap:24px;
+    align-items:flex-start;
+    justify-content:center;
+  }
+
+  /* Layout */
+  .app {
+    width:100%;
+    max-width:1100px;
+    display:grid;
+    grid-template-columns: 360px 1fr;
+    gap:24px;
+  }
+
+  /* Left: composer / stories list */
+  .panel {
+    background:var(--card); border-radius:12px; padding:16px;
+    box-shadow: 0 6px 30px rgba(2,6,23,0.6);
+  }
+  .panel h3{margin:0 0 12px 0; font-size:16px}
+  .new-story {
+    display:flex; gap:8px; align-items:center;
+  }
+  .avatar {
+    width:64px; height:64px; border-radius:50%; background:linear-gradient(135deg,var(--accent),#ffb36b);
+    display:inline-flex; align-items:center; justify-content:center; font-weight:700; color:#081024;
+    font-size:20px;
+  }
+  .composer {
+    flex:1;
+  }
+  .composer input[type="file"]{display:none}
+  .composer .preview {
+    margin-top:8px; border-radius:8px; overflow:hidden; background:var(--glass); padding:8px;
+  }
+  .btn{
+    background:linear-gradient(90deg,var(--accent),#ffb36b); color:#081024; border:none; padding:8px 12px;
+    border-radius:8px; cursor:pointer; font-weight:600;
+  }
+  .small{
+    font-size:13px; padding:6px 8px; border-radius:8px; background:rgba(255,255,255,0.03);
+    color:var(--muted); border:1px solid rgba(255,255,255,0.02);
+  }
+
+  .stories-list { margin-top:16px; display:flex; flex-direction:column; gap:10px; max-height:60vh; overflow:auto; padding-right:6px;}
+  .story-item {
+    display:flex; gap:12px; align-items:center; padding:8px; border-radius:10px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.02));
+    border:1px solid rgba(255,255,255,0.03);
+    cursor:pointer;
+  }
+  .story-thumb{ width:56px; height:56px; border-radius:8px; overflow:hidden; background:#09121a; display:flex;align-items:center;justify-content:center; color:var(--muted); font-size:11px}
+  .story-meta { flex:1 }
+  .story-meta .name{font-weight:700}
+  .story-meta .when{font-size:12px; color:var(--muted)}
+
+  /* Right: viewer */
+  .viewer {
+    background:linear-gradient(180deg,#07142a 0%, #081b2f 100%); border-radius:12px; padding:12px;
+    min-height:520px; display:flex; flex-direction:column; gap:12px;
+  }
+  .viewer-header{ display:flex; align-items:center; gap:12px; }
+  .viewer-header .name{ font-weight:700; }
+  .viewer-header .expires{ color:var(--muted); font-size:13px; }
+  .story-stage{
+    position:relative; border-radius:12px; overflow:hidden; background:#081422; flex:1; display:flex; align-items:center; justify-content:center;
+    min-height:360px;
+  }
+
+  .story-media{ max-width:100%; max-height:100%; display:block; }
+
+  .progress-bars{
+    position:absolute; top:8px; left:8px; right:8px; display:flex; gap:6px; z-index:40;
+  }
+  .progress{
+    flex:1; height:4px; background:rgba(255,255,255,0.12); border-radius:4px; overflow:hidden;
+  }
+  .progress > i{
+    display:block; height:100%; width:0%; background:linear-gradient(90deg,var(--accent),#ffd29a); border-radius:4px;
+    transition:width 0.1s linear;
+  }
+
+  /* Controls overlay */
+  .overlay-controls{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:space-between; z-index:30;
+  }
+  .overlay-controls .side{
+    width:40%; height:100%; display:flex; align-items:center; justify-content:center;
+    cursor:pointer;
+  }
+  .overlay-controls .center-controls{
+    position:absolute; bottom:12px; left:50%; transform:translateX(-50%);
+    display:flex; gap:8px; z-index:50;
+  }
+
+  .center-controls .control-btn{ background:rgba(255,255,255,0.06); border:none; padding:8px 10px; color:var(--muted); border-radius:8px; cursor:pointer; }
+
+  /* footer */
+  .viewer-footer { display:flex; gap:8px; align-items:center; justify-content:space-between; }
+  .viewer-footer .seen{ color:var(--muted); font-size:13px; }
+  .viewer-footer .actions{ display:flex; gap:8px; }
+
+  /* responsive */
+  @media (max-width:900px){
+    .app { grid-template-columns: 1fr; padding-bottom:36px; }
+    .panel{ order:2 }
+    .viewer{ order:1; min-height:420px }
+  }
+
+  /* small helpers */
+  .muted{ color:var(--muted); font-size:13px; }
+  .hidden{ display:none !important; }
+
+  /* uploader preview sizing */
+  .preview img, .preview video{ max-width:100%; border-radius:8px; display:block }
+</style>
+</head>
+<body>
+  <div class="app">
+    <!-- left panel: create & list -->
+    <div class="panel">
+      <h3>Create a Story (24hr)</h3>
+      <div class="new-story">
+        <div class="avatar" id="meAvatar">ME</div>
+        <div class="composer">
+          <div style="display:flex;gap:8px">
+            <label class="btn" id="pickBtn">Pick Image/Video</label>
+            <button class="small" id="addTextBtn">Add Text Story</button>
+            <input type="file" id="fileInput" accept="image/*,video/*" />
+          </div>
+          <div class="preview hidden" id="previewContainer"></div>
+          <div style="margin-top:8px; display:flex; gap:8px; align-items:center">
+            <input id="caption" placeholder="Optional caption" style="flex:1; padding:8px; border-radius:8px; border:1px solid rgba(255,255,255,0.04); background:transparent; color:inherit"/>
+            <button class="btn" id="postBtn">Post Story</button>
+          </div>
+          <div class="muted" style="margin-top:8px">Stories expire 24 hours after posting. Stored locally for demo.</div>
+        </div>
+      </div>
+
+      <h3 style="margin-top:18px">Stories</h3>
+      <div class="stories-list" id="storiesList">
+        <!-- generated -->
+      </div>
+      <div style="margin-top:12px" class="muted">Tip: Click a story to view. Use left/right sides inside viewer to navigate. Pause by pressing the pause button.</div>
+    </div>
+
+    <!-- right panel: viewer -->
+    <div class="viewer" id="viewer">
+      <div class="viewer-header">
+        <div style="display:flex;gap:12px;align-items:center">
+          <div class="avatar" id="viewerAvatar">ME</div>
+          <div>
+            <div class="name" id="viewerName">No story selected</div>
+            <div class="expires" id="viewerExpires"></div>
+          </div>
+        </div>
+        <div style="margin-left:auto" class="muted" id="viewerCount">0 stories</div>
+      </div>
+
+      <div class="story-stage" id="storyStage" aria-live="polite">
+        <div class="progress-bars" id="progressBars"></div>
+
+        <div id="storyContent" style="z-index:10; width:100%; height:100%; display:flex; align-items:center; justify-content:center">
+          <div class="muted">Select a story from the left to view</div>
+        </div>
+
+        <div class="overlay-controls">
+          <div class="side" id="leftTap" title="Previous"></div>
+          <div class="side" id="rightTap" title="Next"></div>
+        </div>
+
+        <div class="center-controls">
+          <button class="control-btn" id="pauseBtn">⏸ Pause</button>
+          <button class="control-btn" id="nextBtn">⏭ Next</button>
+        </div>
+      </div>
+
+      <div class="viewer-footer">
+        <div class="seen" id="seenLabel">—</div>
+        <div class="actions">
+          <button class="small" id="deleteStoryBtn">Delete Story</button>
+          <button class="small" id="exportBtn">Export Stories</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/*
+  24hr Stories Demo
+  - Stories stored in localStorage under key "stories_demo"
+  - Each story collection belongs to a "user" (this demo uses a single user "me").
+  - Story object: { id, type: 'image'|'video'|'text', data: base64 or text, caption, createdAt (ms), duration (ms), seenBy: [] }
+  - Viewer supports: progress bars, auto-advance, pause/play, previous/next, deletion, export, cleanup of expired stories.
+  - To integrate with backend: POST story data & timestamps; server determines 24hr expiry & serves active stories via API.
+*/
+
+const STORE_KEY = 'stories_demo_v1';
+const USER_ID = 'me_user_1'; // demo single user
+
+// Config: default duration if not video (milliseconds)
+const DEFAULT_DURATION = 5000;
+
+// Utility functions
+const $ = sel => document.querySelector(sel);
+const $$ = sel => Array.from(document.querySelectorAll(sel));
+const now = () => Date.now();
+const uid = () => 's_' + Math.random().toString(36).slice(2,10);
+
+// Load & save
+function loadStore(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if(!raw) return { users: {} };
+    return JSON.parse(raw);
+  }catch(e){ console.error(e); return { users: {} } }
+}
+function saveStore(store){
+  localStorage.setItem(STORE_KEY, JSON.stringify(store));
+}
+
+// Initialize store if needed
+function getUserStories(){
+  const st = loadStore();
+  if(!st.users[USER_ID]) st.users[USER_ID] = { displayName: 'Me', avatar: null, stories: [] };
+  // expire old stories on every load
+  const cutoff = now() - 24*60*60*1000;
+  st.users[USER_ID].stories = st.users[USER_ID].stories.filter(s => s.createdAt > cutoff);
+  saveStore(st);
+  return st.users[USER_ID].stories;
+}
+function setUserStories(stories){
+  const st = loadStore();
+  st.users[USER_ID] = st.users[USER_ID] || { displayName: 'Me', avatar:null, stories: [] };
+  st.users[USER_ID].stories = stories;
+  saveStore(st);
+}
+
+/* UI: Left list render */
+function renderStoriesList(){
+  const container = $('#storiesList');
+  container.innerHTML = '';
+  const stories = getUserStories();
+  if(stories.length === 0){
+    container.innerHTML = '<div class="muted">No stories yet. Create one from above.</div>';
+    updateViewerCount();
+    return;
+  }
+  // Group by user (demo single)
+  stories.slice().reverse().forEach(story => {
+    const item = document.createElement('div');
+    item.className = 'story-item';
+    const timeAgo = prettyTime(story.createdAt);
+    let thumb;
+    if(story.type === 'image'){
+      thumb = `<div class="story-thumb"><img src="${story.data}" style="width:100%;height:100%;object-fit:cover" alt="thumb"></div>`;
+    }else if(story.type === 'video'){
+      thumb = `<div class="story-thumb"><video src="${story.data}" preload="metadata" style="width:100%;height:100%;object-fit:cover"></video></div>`;
+    }else{
+      thumb = `<div class="story-thumb"><div style="padding:6px;text-align:center">${truncate(story.data,36)}</div></div>`;
+    }
+    item.innerHTML = `
+      ${thumb}
+      <div class="story-meta">
+        <div class="name">${truncate(story.caption || 'Story', 40)}</div>
+        <div class="when">${timeAgo}</div>
+      </div>
+    `;
+    item.onclick = () => openViewerAt(story.id);
+    container.appendChild(item);
+  });
+  updateViewerCount();
+}
+
+/* Compose: handle file input & text story */
+const fileInput = $('#fileInput');
+const pickBtn = $('#pickBtn');
+const previewContainer = $('#previewContainer');
+let staged = null; // { type, data, duration }
+
+pickBtn.addEventListener('click', ()=> fileInput.click());
+fileInput.addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  if(!f) return;
+  const isVideo = f.type.startsWith('video/');
+  const isImage = f.type.startsWith('image/');
+  if(!(isVideo||isImage)) { alert('Only image/video supported in demo'); return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    staged = { type: isVideo? 'video':'image', data: reader.result, duration: isVideo? 10000 : DEFAULT_DURATION };
+    renderPreview();
+  };
+  reader.readAsDataURL(f);
+});
+
+$('#addTextBtn').addEventListener('click', ()=>{
+  const text = prompt('Enter short text for your story (max 300 chars):');
+  if(!text) return;
+  staged = { type: 'text', data: text.slice(0,300), duration: DEFAULT_DURATION, caption: text.slice(0,40) };
+  renderPreview();
+});
+
+function renderPreview(){
+  if(!staged){ previewContainer.classList.add('hidden'); return; }
+  previewContainer.innerHTML = '';
+  if(staged.type === 'image'){
+    const img = document.createElement('img'); img.src = staged.data; img.className='story-media'; previewContainer.appendChild(img);
+  } else if(staged.type === 'video'){
+    const vid = document.createElement('video'); vid.src = staged.data; vid.controls = true; vid.className='story-media'; previewContainer.appendChild(vid);
+  } else {
+    const d = document.createElement('div'); d.style.padding='12px'; d.textContent = staged.data; previewContainer.appendChild(d);
+  }
+  previewContainer.classList.remove('hidden');
+}
+
+$('#postBtn').addEventListener('click', ()=>{
+  if(!staged){ alert('Pick an image, video, or add text first'); return; }
+  const caption = $('#caption').value.trim();
+  const story = {
+    id: uid(),
+    type: staged.type,
+    data: staged.data,
+    caption: caption || staged.caption || '',
+    createdAt: now(),
+    duration: staged.duration || DEFAULT_DURATION,
+    seenBy: []
+  };
+  const stories = getUserStories();
+  stories.push(story);
+  setUserStories(stories);
+  // reset composer
+  staged = null; fileInput.value=''; $('#caption').value=''; previewContainer.classList.add('hidden');
+  renderStoriesList();
+  // open viewer at new story
+  openViewerAt(story.id);
+});
+
+/* Viewer logic */
+let activeSequence = []; // ordered list of story-ids for current user
+let activeIndex = 0; // index within activeSequence
+let playing = true;
+let progressTimer = null;
+let progressStart = 0;
+let progressDuration = 0;
+
+function openViewerAt(storyId){
+  // prepare sequence = all active stories (sorted oldest->newest)
+  const stories = getUserStories();
+  activeSequence = stories.slice().map(s => s.id);
+  activeIndex = Math.max(0, activeSequence.indexOf(storyId));
+  if(activeIndex === -1) activeIndex = 0;
+  playing = true;
+  showActive();
+}
+
+function showActive(){
+  const stories = getUserStories();
+  if(activeSequence.length === 0){ $('#storyContent').innerHTML = '<div class="muted">No active stories</div>'; updateHeader(); renderProgress(); return; }
+  const id = activeSequence[activeIndex];
+  const story = stories.find(s => s.id === id);
+  if(!story){
+    // story expired/removed. refresh list and bail.
+    activeSequence = activeSequence.filter(i=> stories.some(s=>s.id===i));
+    if(activeSequence.length===0){ renderStoriesList(); showActive(); return; }
+  }
+  // render header/footer
+  updateHeader(story);
+  // render content area
+  const content = $('#storyContent');
+  content.innerHTML = '';
+  if(story.type === 'image'){
+    const img = document.createElement('img'); img.src = story.data; img.className='story-media'; content.appendChild(img);
+    // duration remains default
+  } else if(story.type === 'video'){
+    const vid = document.createElement('video'); vid.src = story.data; vid.autoplay = true; vid.controls = false; vid.className='story-media';
+    vid.addEventListener('loadedmetadata', ()=> {
+      // set duration to video length in ms
+      startProgress((vid.duration||5)*1000, vid);
+    });
+    vid.addEventListener('ended', ()=> nextStory());
+    content.appendChild(vid);
+  } else { // text
+    const txt = document.createElement('div'); txt.style.padding='24px'; txt.style.fontSize='22px'; txt.style.lineHeight=1.4; txt.textContent = story.data; content.appendChild(txt);
+  }
+
+  // if image/text, start progress with stored duration
+  if(story.type !== 'video') startProgress(story.duration || DEFAULT_DURATION);
+
+  // mark as seen (demo: by 'me')
+  if(!story.seenBy.includes(USER_ID)){
+    story.seenBy.push(USER_ID);
+    const storiesAll = getUserStories();
+    const idx = storiesAll.findIndex(s=>s.id===story.id);
+    if(idx !== -1){ storiesAll[idx] = story; setUserStories(storiesAll); }
+  }
+
+  renderProgress();
+  renderStoriesList();
+}
+
+/* Progress bar logic */
+function renderProgress(){
+  const container = $('#progressBars');
+  container.innerHTML = '';
+  const stories = getUserStories();
+  // We will display bars only for activeSequence order
+  const seq = activeSequence;
+  seq.forEach((id, i) => {
+    const story = stories.find(s=>s.id===id);
+    const el = document.createElement('div');
+    el.className = 'progress';
+    el.innerHTML = '<i style="width:0%"></i>';
+    if(i < activeIndex) el.querySelector('i').style.width = '100%';
+    if(i === activeIndex){
+      const pct = playing ? 0 : 0;
+      el.dataset.anim = 'active';
+    }
+    container.appendChild(el);
+  });
+}
+
+/* Start progress for current story */
+function startProgress(duration, videoEl=null){
+  clearInterval(progressTimer);
+  progressDuration = duration;
+  progressStart = now();
+  playing = true;
+  updatePauseButton();
+  // animate the active bar
+  const bars = Array.from(document.querySelectorAll('.progress'));
+  bars.forEach((b, idx) => {
+    const fill = b.querySelector('i');
+    if(idx < activeIndex) fill.style.width = '100%';
+    else if(idx > activeIndex) fill.style.width = '0%';
+    else fill.style.width = '0%';
+  });
+
+  progressTimer = setInterval(()=>{
+    if(!playing) return;
+    const elapsed = now() - progressStart;
+    const percent = Math.min(100, (elapsed / progressDuration) * 100);
+    const activeBar = document.querySelectorAll('.progress')[activeIndex];
+    if(activeBar) activeBar.querySelector('i').style.width = percent + '%';
+    if(elapsed >= progressDuration){
+      clearInterval(progressTimer);
+      nextStory();
+    }
+  }, 40);
+
+  // For video we won't auto-set duration until loadedmetadata triggers above
+  if(videoEl){
+    // make sure video plays
+    videoEl.play().catch(()=>{ /* autoplay blocked; video will remain paused until user plays */ });
+  }
+}
+
+/* navigation */
+function nextStory(){
+  const stories = getUserStories();
+  if(activeIndex < activeSequence.length - 1){
+    activeIndex++;
+    showActive();
+  } else {
+    // reached end: reset to start and pause (or close viewer behavior)
+    activeIndex = 0;
+    playing = false;
+    updatePauseButton();
+    showActive();
+  }
+}
+function prevStory(){
+  if(activeIndex > 0){
+    activeIndex--;
+    showActive();
+  } else {
+    // go to last
+    activeIndex = Math.max(0, activeSequence.length - 1);
+    showActive();
+  }
+}
+
+/* UI event wiring */
+$('#leftTap').addEventListener('click', ()=> { pause(); prevStory() });
+$('#rightTap').addEventListener('click', ()=> { pause(); nextStory() });
+$('#nextBtn').addEventListener('click', ()=> nextStory());
+$('#pauseBtn').addEventListener('click', ()=> togglePlay());
+
+function togglePlay(){ playing = !playing; updatePauseButton(); if(playing) { progressStart = now() - (progressDuration * (getActiveBarProgress()/100)); } }
+function pause(){ playing = false; updatePauseButton(); }
+function updatePauseButton(){ $('#pauseBtn').textContent = playing ? '⏸ Pause' : '▶ Play'; }
+
+/* read progress percent of active bar */
+function getActiveBarProgress(){
+  const el = document.querySelectorAll('.progress')[activeIndex];
+  if(!el) return 0;
+  const w = el.querySelector('i').style.width || '0%';
+  return parseFloat(w.replace('%','')) || 0;
+}
+
+/* header/footer updates */
+function updateHeader(story){
+  $('#viewerName').textContent = story ? (story.caption || 'Story') : 'No story selected';
+  const exp = story ? (new Date(story.createdAt + 24*60*60*1000)) : null;
+  $('#viewerExpires').textContent = exp ? `Expires ${exp.toLocaleString()}` : '';
+  $('#viewerCount').textContent = (activeSequence.length) + ' story' + (activeSequence.length!==1 ? 'ies' : '');
+  $('#seenLabel').textContent = story ? (story.seenBy.length + ' viewed') : '—';
+  // set avatar label
+  $('#viewerAvatar').textContent = 'ME';
+}
+
+/* misc helpers */
+function prettyTime(ms){
+  const diff = Math.floor((now() - ms)/1000);
+  if(diff < 60) return `${diff}s ago`;
+  if(diff < 3600) return `${Math.floor(diff/60)}m ago`;
+  if(diff < 86400) return `${Math.floor(diff/3600)}h ago`;
+  return new Date(ms).toLocaleString();
+}
+function truncate(s,n){ if(!s) return ''; return s.length>n ? s.slice(0,n-1)+'…' : s; }
+
+/* Delete / export / cleanup */
+$('#deleteStoryBtn').addEventListener('click', ()=>{
+  if(!activeSequence.length) return alert('No story selected');
+  if(!confirm('Delete this story?')) return;
+  const id = activeSequence[activeIndex];
+  let stories = getUserStories();
+  stories = stories.filter(s => s.id !== id);
+  setUserStories(stories);
+  activeSequence = getUserStories().map(s=>s.id);
+  activeIndex = Math.min(activeIndex, activeSequence.length-1);
+  renderStoriesList();
+  showActive();
+});
+
+$('#exportBtn').addEventListener('click', ()=>{
+  const stories = getUserStories();
+  if(stories.length === 0){ alert('No stories to export'); return; }
+  const blob = new Blob([JSON.stringify(stories, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'stories_export.json'; a.click();
+  URL.revokeObjectURL(url);
+});
+
+/* On load */
+renderStoriesList();
+updateViewerCount();
+function updateViewerCount(){
+  const stories = getUserStories();
+  $('#viewerCount').textContent = stories.length + ' story' + (stories.length!==1 ? 'ies' : '');
+}
+
+/* Clean expired stories periodically (every minute) */
+setInterval(()=> {
+  // triggers expiration cleanup
+  renderStoriesList();
+  // if currently viewing and active story expired, refresh view
+  if(activeSequence.length){
+    const stories = getUserStories();
+    if(!stories.some(s=>s.id === activeSequence[activeIndex])){
+      // some expired, rebuild sequence
+      activeSequence = stories.map(s=>s.id);
+      if(activeIndex >= activeSequence.length) activeIndex = Math.max(0, activeSequence.length - 1);
+      showActive();
+    }
+  }
+}, 60*1000);
+
+/* Accessibility: keyboard navigation */
+document.addEventListener('keydown', (e)=>{
+  if(e.key === 'ArrowRight') nextStory();
+  if(e.key === 'ArrowLeft') prevStory();
+  if(e.key === ' ') { e.preventDefault(); togglePlay(); }
+});
+
+/* Note: This demo stores base64 blobs in localStorage. That's convenient for a demo but not ideal for production.
+   Production approach suggestions (brief):
+   - Upload binary to object storage (S3, Cloud Storage) and store story metadata (owner, url, createdAt, duration) in DB.
+   - Backend serves only active stories (createdAt >= now - 24h).
+   - Use signed URLs for media and a small API endpoint that returns the active story list for the current viewer.
+   - Track views server-side if you need analytics.
+*/
+</script>
+</body>
+</html>
